@@ -1,0 +1,22 @@
+{
+  "name": "digital-earth",
+  "version": "0.1.0",
+  "description": "Digital Earth — mundo digital autónomo 2D top-down con fisiología, ecología y cerebros externos",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "src/server/index.js",
+  "scripts": {
+    "start": "node src/server/index.js",
+    "sim": "node src/server/index.js --headless",
+    "check": "node scripts/check-syntax.js",
+    "vb": "node scripts/vb-service.js",
+    "vb:install": "node scripts/vb-service.js --install",
+    "vb:check": "node scripts/vb-service.js --check",
+    "start:brain": "node src/server/index.js --brain virtualbrain --vb http://127.0.0.1:3100 --pace 400"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
