@@ -206,9 +206,11 @@ export function findHabitatCells(grid, count = 2) {
       const b = grid.biome[i];
       if (b === BIOME.OCEAN || b === BIOME.DEEP_OCEAN || b === BIOME.SNOW_PEAK) continue;
       if (grid.elevation[i] < WORLD_CONFIG.seaLevel + 0.02) continue;
+      // Un organismo no nace dentro de un lago: el agua dulce enfría, ahoga y
+      // no es transitable. Se exige tierra firme.
+      if (grid.isFreshWater[i] === 1) continue;
       const score =
         grid.soilDepth[i] * 0.5 +
-        (grid.isFreshWater[i] ? 0.6 : 0) +
         (grid.coastDistance[i] < 12 ? 0.4 : 0) +
         (1 - Math.abs(grid.temperatureBase[i] - 20) / 40);
       candidates.push({ i, x, y, score });

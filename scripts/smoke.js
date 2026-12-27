@@ -49,7 +49,17 @@ async function main() {
   const world = await get('/api/world');
   console.log('world        ', world.status, 'tick', world.body.world.clock.tick, 'plantas', world.body.world.populations.plants, 'animales', world.body.world.populations.animals);
 
-  // 1) Sin cerebro conectado -> la orden DEBE rechazarse
+  // 1) El organismo nace con su cerebro NATIVO ya adjunto. Se informa y se
+  //    corta, porque la regla "sin cerebro no se aceptan órdenes" sólo se
+  //    puede comprobar con el organismo desconectado.
+  const before = await get('/api/humans/HUMAN_001');
+  console.log('cerebro nativo', before.status,
+    'conectado', before.body.human?.brain?.connected ?? '-',
+    'brainId', before.body.human?.brain?.brainId ?? '-');
+  await post('/api/humans/HUMAN_001/disconnect', {});
+  await sleep(250);
+
+  // 1b) Sin cerebro conectado -> la orden DEBE rechazarse
   const rejected = await post('/api/humans/HUMAN_001/command', { action: { type: 'move', dx: 1, dy: 0, minutes: 5 } });
   console.log('sin cerebro  ', rejected.status, JSON.stringify(rejected.body));
 
@@ -95,6 +105,16 @@ async function testWebSocket() {
   await new Promise((resolve) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/brain?humanId=HUMAN_002&brainId=BRAIN_INSTANCE_002`);
     const seen = [];
+    let done = false;
+    // `close()` dispara `onerror` en algunos runtimes: sin guard el smoke
+    // imprimía "websocket ERROR" aunque el protocolo hubiera funcionado.
+    const finish = (label) => {
+      if (done) return;
+      done = true;
+      if (label) console.log('websocket     ERROR');
+      try { ws.close(); } catch { /* ya cerrado */ }
+      resolve();
+    };
     ws.onopen = () => {
       ws.send(JSON.stringify({ type: 'hello', humanId: 'HUMAN_002', brainId: 'BRAIN_INSTANCE_002', adapter: 'generic' }));
     };
@@ -105,13 +125,13 @@ async function testWebSocket() {
         ws.send(JSON.stringify({ type: 'command', seq: 7, action: { type: 'drink' } }));
       }
       if (msg.type === 'command_result') {
-        console.log('websocket    ', 'welcome+obs:', seen.filter((t) => t === 'observation').length, 'result:', JSON.stringify(msg));
-        ws.close();
-        resolve();
+        console.log('websocket    ', 'welcome+obs:', seen.filter((t) => t === 'observation').length,
+          'ok:', msg.ok, msg.reason ? `reason:${msg.reason}` : '');
+        finish();
       }
     };
-    ws.onerror = () => { console.log('websocket     ERROR'); resolve(); };
-    setTimeout(() => { try { ws.close(); } catch {} resolve(); }, 4000);
+    ws.onerror = () => finish('ERROR');
+    setTimeout(() => finish(), 4000);
   });
 }
 

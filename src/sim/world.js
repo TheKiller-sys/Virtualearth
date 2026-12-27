@@ -13,6 +13,7 @@ import { RngStream, seedFromString } from '../util/rng.js';
 import { clamp, clamp01 } from '../util/math.js';
 import { WorldDNA } from '../genetics/world-dna.js';
 import { genomeColor } from '../genetics/genome.js';
+import { NativeBrainSystem } from '../brain/index.js';
 
 // Digital Earth: el mundo completo. No depende del render ni del servidor.
 // Puede ejecutarse headless (node src/server/index.js --headless) y avanzar
@@ -64,6 +65,11 @@ export class DigitalEarth {
     // Dos organismos humanos, biológicamente independientes.
     const habitat = findHabitatCells(grid, 2);
     this.humans.createHumans(2, habitat);
+
+    // El mundo trae su propio cerebro: uno por organismo, embebido en el bucle
+    // de simulación. No hay cerebro externo ni servicio al que llamar.
+    this.brains = new NativeBrainSystem(this, { rng: this.rng.sub('brains') });
+    this.brains.sync();
 
     this.flora.seedInitial();
     this.fauna.seedInitial();
@@ -178,6 +184,9 @@ export class DigitalEarth {
 
       // Organismos humanos: fisiología cada tick.
       this.humans.step(1);
+
+      // Cerebros nativos: cada organismo decide con su propia arquitectura.
+      if (this.brains) this.brains.step(1);
 
       // ADN del mundo: instantánea evolutiva periódica.
       this.dna.maybeSample(this);
@@ -362,6 +371,9 @@ export class DigitalEarth {
       humans: this.humans.toJSON(),
       structures: this.structures.toJSON(),
       dna: this.dna.toJSON(),
+      // El cerebro forma parte del mundo: se guarda con sus pesos, lexicón,
+      // memoria e identidad. Sin esto, cargar un mundo resucita cerebros vacíos.
+      brains: this.brains ? this.brains.toJSON() : null,
       stats: this.stats,
     };
   }
@@ -422,6 +434,14 @@ export class DigitalEarth {
     world.structures.loadJSON(data.structures ?? {});
     world.humans = new HumanSystem(world, world.rng);
     world.humans.loadJSON(data.humans ?? []);
+
+    // Cerebros nativos: se restauran con su estado aprendido y se adjuntan a sus
+    // organismos. Si el snapshot es anterior a esta versión, se crean nuevos.
+    world.brains = new NativeBrainSystem(world, { rng: world.rng.sub('brains'), restore: true });
+    const restoredBrains = world.brains.loadJSON(data.brains ?? null);
+    world.brains.sync();
+    world.stats.brainsRestored = restoredBrains;
+
     world.dna = new WorldDNA({ sampleEvery: world.config.cadence?.snapshot ?? 1440 });
     world.dna.loadJSON(data.dna ?? null);
     world.stats = data.stats ?? world.stats;

@@ -240,7 +240,7 @@ export function createHuman({ id, name, x, y, sex = 'M', ageYears = 24, heightCm
 
     // --- Estado en el mundo ----------------------------------------------
     position: { x, y, facing: 0, layer: 0, elevationM: 0 },
-    inventory: { capacityKg: 22, items: [], totalMassKg: 0 },
+    inventory: { capacityKg: 45, capacityL: 60, items: [], totalMassKg: 0, totalVolumeL: 0 },
     action: null,
     actionQueue: [],
     cognition: {
@@ -445,7 +445,15 @@ export function stepPhysiology(human, dtMinutes, env = {}) {
   dig.satiety = clamp01(stomach.volumeMl / stomach.capacityMl + dig.intestine.contentKj / 6000);
 
   // 6) Metabolismo energético ----------------------------------------------
-  const expenditure = (exerciseKjPerMin + shiveringKjPerMin + m.basalKjPerMin * 0.35) * dt;
+  // Gestación: el feto consume ~300 kcal/día extra en el tercer trimestre y
+  // añade demanda hídrica. Se modela como coste basal creciente, no como flag.
+  let gestationalExtra = 0;
+  const preg = human.reproductive;
+  if (preg?.gestational) {
+    const frac = clamp01((preg.gestationTicks ?? 0) / Math.max(1, human.reproductive.gestationTicks ?? 1));
+    gestationalExtra = m.basalKjPerMin * (0.10 + 0.22 * frac);
+  }
+  const expenditure = (exerciseKjPerMin + shiveringKjPerMin + m.basalKjPerMin * 0.35 + gestationalExtra) * dt;
   if (m.energyReserveKj > 0) m.energyReserveKj = Math.max(0, m.energyReserveKj - expenditure);
 
   // Regulación de la glucemia (insulina / glucagón / cortisol / adrenalina).
@@ -486,15 +494,30 @@ export function stepPhysiology(human, dtMinutes, env = {}) {
     urine: 0,
     feces: 0,
   };
-  // Orina: ~0.6 mL/min basal ajustada por hidratación y ADH.
+  // --- Orina y ADH -------------------------------------------------------
+  // La ADH (vasopresina) se dispara con la OSMOLARIDAD plasmática, no con un
+  // flag: umbral ~280 mOsm/kg. Por encima, el riñón concentra la orina.
   const hydrationRatio = clamp01(dig.hydrated);
-  endo.adh = clamp01(1 - hydrationRatio * 0.9 + (car.bloodVolumeMl < human.anatomy.massKg * 60 ? 0.4 : 0));
+  const plasmaOsmolality = 285 + (1 - hydrationRatio) * 70;   // euvolemia 285 → deshidratación 355
+  endo.adh = clamp01((plasmaOsmolality - 278) / 14);
   const baseUrine = lerp(1.4, 0.25, endo.adh) * dt;
   losses.urine = baseUrine;
 
   m.totalBodyWaterMl = Math.max(0, m.totalBodyWaterMl - (losses.sweat + losses.insensible + losses.respiration + losses.urine));
-  const plasmaDelta = (losses.sweat + losses.insensible + losses.respiration) * 0.35;
-  car.bloodVolumeMl = Math.max(2000, car.bloodVolumeMl - plasmaDelta);
+
+  // --- Volumen plasmático ------------------------------------------------
+  // Solo el sudor y la orina contraen el lecho vascular (las pérdidas
+  // insensibles salen de piel y pulmón). Y cuando hay agua disponible el
+  // líquido intersticial rellena el plasma (equilibrio de Starling). Sin este
+  // retorno la volemia se vaciaba para siempre: la sed quedaba clavada en 1.0
+  // aunque el organismo estuviera perfectamente hidratado.
+  const volSetpoint = human.anatomy.massKg * (human.sex === 'F' ? 62 : 65);
+  const plasmaDelta = losses.sweat * 0.35 + losses.urine * 0.15;
+  car.bloodVolumeMl = Math.max(1800, car.bloodVolumeMl - plasmaDelta * (1 - hydrationRatio * 0.6));
+  if (hydrationRatio > 0.8 && car.bloodVolumeMl < volSetpoint) {
+    car.bloodVolumeMl += (volSetpoint - car.bloodVolumeMl) * clamp01(dt * 0.003);
+  }
+  car.bloodVolumeMl = Math.min(car.bloodVolumeMl, human.anatomy.massKg * 90);
 
   // El agua corporal total ronda los 40-43 L: se tolera una pérdida de ~8-9 L
   // antes de entrar en deshidratación crítica, no de 4.
@@ -508,9 +531,18 @@ export function stepPhysiology(human, dtMinutes, env = {}) {
     m.totalBodyWaterMl = Math.max(0, m.totalBodyWaterMl - losses.urine * 0.25);
   }
 
-  // Sed: osmolaridad + volemia + boca seca.
-  const osmolarity = clamp01(1 - dig.hydrated) + clamp01((human.anatomy.massKg * 60 - car.bloodVolumeMl) / (human.anatomy.massKg * 20));
-  needs.thirst = clamp01(ema(needs.thirst, clamp01(osmolarity * 1.4 - 0.1), clamp01(dt * 0.05)));
+  // --- Sed ---------------------------------------------------------------
+  // Dos señales, como en la fisiología real (OVLT + órganos circunventriculares):
+  //   · osmótica — hipertonicidad plasmática. Umbral 290 mOsm/kg.
+  //   · volémica — hipovolemia (angiotensina II). Umbral ~8 % de déficit.
+  // Se combinan de forma saturada. Con el cuerpo euvolemico e isotónico la sed
+  // es CERO: la sed no puede inventarse si no falta agua.
+  const volDeficit = clamp01((volSetpoint - car.bloodVolumeMl) / (volSetpoint * 0.25));
+  const osmoticDrive = clamp01((plasmaOsmolality - 290) / 18);
+  const thirstDrive = clamp01(osmoticDrive * 0.85 + volDeficit * 0.55);
+  m.plasmaOsmolality = plasmaOsmolality;
+  m.bloodVolumeMl = car.bloodVolumeMl;
+  needs.thirst = clamp01(ema(needs.thirst, thirstDrive, clamp01(dt * 0.08)));
 
   // 8) Hambre ---------------------------------------------------------------
   endo.ghrelin = clamp01(ema(endo.ghrelin, clamp01(0.1 + (1 - dig.satiety) * 1.1), clamp01(dt * 0.02)));
@@ -675,6 +707,9 @@ export function readInteroception(human) {
     oxygenSaturation: round3(human.cardiovascular.oxygenSaturation),
     bloodGlucoseMmol: round3(m.glucoseMmol),
     hydration: round3(human.digestive.hydrated),
+    plasmaOsmolality: round3(m.plasmaOsmolality ?? 285),
+    bloodVolumeMl: Math.round(human.cardiovascular.bloodVolumeMl),
+    antidiureticHormone: round3(human.endocrine.adh),
     satiety: round3(human.digestive.satiety),
     energyReserveKj: Math.round(m.energyReserveKj),
     bodyCondition: round3(human.health.bodyCondition),

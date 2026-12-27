@@ -3,7 +3,7 @@ import { WORLD_CONFIG } from '../world/config.js';
 import { biomeOfIndex } from '../world/biomes.js';
 import { addItem, removeItem, totalMass } from '../items/inventory.js';
 import { RECIPES, craft } from '../items/crafting.js';
-import { BLUEPRINTS, canBuild, placeStructure } from '../items/building.js';
+import { BLUEPRINTS, canBuild, placeStructure, blockingAt } from '../items/building.js';
 import { ITEMS } from '../items/items.js';
 
 // Capa de acciones: Digital Earth valida cada orden de un cerebro externo y
@@ -390,6 +390,12 @@ export function stepActionTick(human, world, dtTicks) {
         a.ticksLeft = 0;
         break;
       }
+      // Una pared detiene el cuerpo: la colisión es física, no una sugerencia.
+      if (blockingAt(world.structures, cx, cy)) {
+        events.push({ type: 'blocked', x: cx, y: cy, humanId: human.id });
+        a.ticksLeft = Math.min(a.ticksLeft, 1);
+        break;
+      }
       if (world.grid.elevation[i] > world.grid.elevationAt(human.position.x, human.position.y) + 0.25) {
         a.ticksLeft = Math.min(a.ticksLeft, 1); // pared demasiado empinada
         break;
@@ -597,6 +603,18 @@ export function stepActionTick(human, world, dtTicks) {
         } else {
           a.ticksLeft = Math.min(a.ticksLeft, 1);
         }
+      } else if (blockingAt(world.structures, cx, cy)) {
+        // Pared en la celda de destino: se intenta rodear deslizando por un eje.
+        const ax = human.position.x + nx * stepLen;
+        const bx = human.position.y + ny * stepLen;
+        if (!blockingAt(world.structures, ax, human.position.y)) {
+          human.position.x = ax;
+        } else if (!blockingAt(world.structures, human.position.x, bx)) {
+          human.position.y = bx;
+        } else {
+          events.push({ type: 'blocked', x: cx, y: cy, humanId: human.id });
+          a.ticksLeft = Math.min(a.ticksLeft, 1);
+        }
       } else {
         human.position.x = tx;
         human.position.y = ty;
@@ -613,7 +631,10 @@ export function stepActionTick(human, world, dtTicks) {
         const d = Math.hypot(animal.x - human.position.x, animal.y - human.position.y);
         if (d <= 3.5) {
           const strength = human.motor.strength;
-          const weaponBonus = human.inventory.items.some((it) => it.id === 'stone' || it.id === 'iron') ? 1.4 : 1;
+          // Un arma fabricada da bonus; la materia prima suelta no es un arma.
+          const weapons = ['wooden_spear', 'stone_axe', 'stone_pickaxe', 'iron_knife'];
+          const weapon = human.inventory.items.find((it) => weapons.includes(it.id));
+          const weaponBonus = weapon ? 1.4 : 1;
           const dmg = (0.18 + strength * 0.22) * weaponBonus * (0.5 + a.ticksLeft * 0.1);
           animal.health -= dmg;
           animal.fear = 1;
@@ -705,7 +726,7 @@ export function ingest(human, name, kj, waterMl) {
   human.digestive.satiety = clamp01(human.digestive.satiety + kj / 8000);
 }
 
-const MINERAL_BIT = {
+export const MINERAL_BIT = {
   STONE: 1 << 0, COAL: 1 << 1, IRON: 1 << 2, COPPER: 1 << 3, GOLD: 1 << 4,
   CLAY: 1 << 5, SALT: 1 << 6, SULFUR: 1 << 7, CRYSTAL: 1 << 8,
 };

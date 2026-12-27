@@ -2,7 +2,11 @@ import { ITEMS } from './items.js';
 
 // Inventario: objetos con cantidad, masa y volumen. La capacidad es física.
 
-export function createInventory(capacityKg = 22, capacityL = 40) {
+// Capacidad de acarreo de un adulto: ~45 kg y 60 L es lo que un cuerpo humano
+// puede transportar con esfuerzo. Con 22 kg NINGUNA construcción era posible:
+// una pared cuesta 6 piedras × 6 kg = 36 kg, así que `canBuild` fallaba siempre
+// por `missing_materials` y el cerebro no podía construir nunca.
+export function createInventory(capacityKg = 45, capacityL = 60) {
   return { capacityKg, capacityL, items: [], totalMassKg: 0, totalVolumeL: 0 };
 }
 
@@ -124,7 +128,7 @@ export function toJSON(inv) {
 }
 
 export function fromJSON(data) {
-  const inv = createInventory(data.capacityKg ?? 22, data.capacityL ?? 40);
+  const inv = createInventory(data.capacityKg ?? 45, data.capacityL ?? 60);
   inv.items = data.items ?? [];
   inv.totalMassKg = totalMass(inv);
   inv.totalVolumeL = totalVolume(inv);

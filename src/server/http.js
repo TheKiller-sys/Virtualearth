@@ -74,6 +74,27 @@ async function handleApi({ req, res, url, method, world, registry, bridge = null
     return true;
   }
 
+  // --- Cerebro nativo (observabilidad) -------------------------------------
+  // Sin esto el cerebro sólo se podía inspeccionar con `node -e`.
+  if (parts[1] === 'brain') {
+    const brains = world.brains ?? null;
+    if (!brains) {
+      sendJson(res, 200, { ok: true, brains: null });
+      return true;
+    }
+    if (parts[2] && method === 'GET') {
+      const b = brains.get(parts[2]);
+      if (!b) {
+        sendJson(res, 404, { ok: false, error: 'unknown_brain', humanId: parts[2] });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, brain: b.describe() });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, brains: brains.health() });
+    return true;
+  }
+
   // --- Mundo ---------------------------------------------------------------
   if (parts[1] === 'world') {
     if (parts[2] === 'layers' && method === 'GET') {
@@ -183,6 +204,9 @@ async function handleApi({ req, res, url, method, world, registry, bridge = null
     if (sub === 'disconnect' && method === 'POST') {
       const session = registry.sessionForHuman(humanId);
       if (session) registry.disconnect(session.brainId, 'http_disconnect');
+      // El cerebro NATIVO no es una sesión del registry: si no se suelta aquí,
+      // el organismo seguía "conectado" y la orden nunca se rechazaba.
+      if (world.brains?.detach) world.brains.detach(humanId);
       sendJson(res, 200, { ok: true });
       return true;
     }

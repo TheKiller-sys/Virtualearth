@@ -62,6 +62,18 @@ export class RngStream {
   pick(arr) {
     return arr[Math.floor(this.next() * arr.length)];
   }
+  // Corriente derivada y determinista: cada subsistema tiene su propio azar
+  // sin perturbar el del mundo.
+  sub(label) {
+    const s = String(label ?? '');
+    let h = this.state >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    h ^= h >>> 13;
+    return new RngStream(h >>> 0 || 1);
+  }
   toJSON() {
     return this.state;
   }

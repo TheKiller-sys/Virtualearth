@@ -1,7 +1,7 @@
 {
   "name": "digital-earth",
   "version": "0.1.0",
-  "description": "Digital Earth — mundo digital autónomo 2D top-down con fisiología, ecología y cerebros externos",
+  "description": "Digital Earth — mundo digital autónomo 2D top-down con fisiología, ecología y cerebro nativo (neurociencia, sin LLM)",
   "type": "module",
   "private": true,
   "engines": {
@@ -12,6 +12,13 @@
     "start": "node src/server/index.js",
     "sim": "node src/server/index.js --headless",
     "check": "node scripts/check-syntax.js",
+    "brain": "node scripts/test-brain.js",
+    "brain:verify": "node scripts/verify-brain.js",
+    "brain:debug": "node scripts/debug-brain.js",
+    "brain:language": "node scripts/debug-language.js",
+    "life": "node scripts/test-life.js",
+    "smoke": "node scripts/smoke.js",
+    "test": "node scripts/test-suite.js",
     "vb": "node scripts/vb-service.js",
     "vb:install": "node scripts/vb-service.js --install",
     "vb:check": "node scripts/vb-service.js --check",

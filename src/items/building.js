@@ -1,6 +1,6 @@
 import { consume, hasItems, countItem } from './inventory.js';
 import { WORLD_CONFIG } from '../world/config.js';
-import { clamp, dist2 } from '../util/math.js';
+import { clamp, clamp01, dist2 } from '../util/math.js';
 
 // Construcción: estructuras colocables en el mundo con propiedades físicas.
 // Requieren materiales, tiempo y un terreno válido.
@@ -181,15 +181,34 @@ function loadJSON(data) {
   this.roads = new Set(data.roads ?? []);
 }
 
+// ¿Hay una estructura que bloquea el paso en esa celda? Las paredes son
+// sólidas de verdad: antes `blocksMovement` se declaraba y no se consultaba.
+export function blockingAt(structures, x, y) {
+  if (!structures?.list?.length) return null;
+  const ix = Math.round(x);
+  const iy = Math.round(y);
+  for (const s of structures.list) {
+    if (!s.blocksMovement) continue;
+    if (s.x === ix && s.y === iy) return s;
+  }
+  return null;
+}
+
 // Efecto de un refugio sobre el ambiente del organismo.
+// Un techo aísla; las paredes alrededor cortan la convección y refuerzan el
+// aislamiento. Una hoguera encendida aporta calor real.
 export function shelterEffect(structures, x, y) {
   let warmth = 0;
-  let insulation = 0;
+  let roof = 0;
+  let walls = 0;
   for (const s of structures.list) {
     const d = dist2(x, y, s.x, s.y);
-    if (d > 1.5) continue;
-    if (s.contains) insulation = Math.max(insulation, s.insulation ?? 0);
-    if (s.providesHeat && s.lit) warmth += s.warmthC ?? 0;
+    if (d > 2.2) continue;
+    if (s.contains && d <= 1.5) roof = Math.max(roof, s.insulation ?? 0);
+    if (s.blocksMovement) walls++;
+    if (s.providesHeat && s.lit && d <= 1.8) warmth += s.warmthC ?? 0;
   }
-  return { warmthC: warmth, insulation };
+  // El techo da casi todo el aislamiento; cada pared suma un poco hasta un tope.
+  const insulation = clamp01(roof + Math.min(0.25, walls * 0.05));
+  return { warmthC: warmth, insulation, walls };
 }

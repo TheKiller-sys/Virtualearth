@@ -63,10 +63,10 @@ export class HumanSystem {
 
   // --- Órdenes de cerebros externos ---------------------------------------
 
-  submitCommand(humanId, cmd) {
+  submitCommand(humanId, cmd, opts = {}) {
     const human = this.get(humanId);
     if (!human) return { ok: false, reason: 'unknown_human' };
-    const verdict = validateCommand(human, this.world, cmd);
+    const verdict = validateCommand(human, this.world, cmd, opts);
     if (!verdict.ok) {
       human.cognition.commandsRejected++;
       return verdict;
