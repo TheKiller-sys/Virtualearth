@@ -195,7 +195,7 @@ ventral para comprender.
 |---|---|
 | Símbolo anclado en el cuerpo | Una palabra es un vector de 16 rasgos corporales (hambre, sed, frío, peligro…), no una etiqueta |
 | Fonología con rasgos articulatorios | Los errores al imitar son de **un rasgo** (`/p/→/b/`, `/t/→/k/`): parafasia fonológica, no ruido |
-| Balbuceo | Sílabas al azar al inicio de la vida | 
+| Balbuceo | Sílabas al azar al inicio de la vida |
 | Imitación (neuronas espejo) | Al oír, se activa el programa motor para reproducir |
 | Bucle fonológico (Baddeley) | Buffer de ~7 sílabas con decaimiento y repaso subvocal |
 | Segmentación estadística | Probabilidades de transición entre sílabas (Saffran & Aslin 1996) |
